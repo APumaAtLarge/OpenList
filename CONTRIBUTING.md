@@ -51,6 +51,14 @@ Run this from the repository root. The Docker builder compiles the frontend and 
 docker build -t openlist:local .
 ```
 
+To publish through GitHub Actions, run **Publish to GHCR** from the repository's **Actions** tab. The workflow must be available on the default branch. It publishes the `psd-source` tag under the repository's GHCR namespace and verifies that the tag can be pulled. The workflow uses GitHub's built-in `GITHUB_TOKEN`.
+
+```shell
+docker pull ghcr.io/your-github-owner/openlist:psd-source
+```
+
+First-time packages are private by default. Log in to GHCR to pull a private package, or set the package visibility to public in GitHub to allow anonymous pulls.
+
 ## Add a new driver
 
 Copy `drivers/template` folder and rename it, and follow the comments in it.
