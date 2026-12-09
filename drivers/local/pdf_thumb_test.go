@@ -9,7 +9,7 @@ import (
 func TestSupportsThumbnail(t *testing.T) {
 	oldImages := conf.SlicesMap[conf.ImageTypes]
 	oldVideos := conf.SlicesMap[conf.VideoTypes]
-	conf.SlicesMap[conf.ImageTypes] = []string{"jpg"}
+	conf.SlicesMap[conf.ImageTypes] = []string{"jpg", "psd"}
 	conf.SlicesMap[conf.VideoTypes] = []string{"mp4"}
 	t.Cleanup(func() {
 		conf.SlicesMap[conf.ImageTypes] = oldImages
@@ -23,6 +23,7 @@ func TestSupportsThumbnail(t *testing.T) {
 		want         bool
 	}{
 		{name: "image", fileName: "cover.jpg", want: true},
+		{name: "PSD uses client preview", fileName: "design.PSD", want: false},
 		{name: "video", fileName: "movie.mp4", want: true},
 		{name: "PDF disabled by default", fileName: "document.pdf", want: false},
 		{name: "unrelated document", fileName: "document.txt", pdfThumbnail: true, want: false},

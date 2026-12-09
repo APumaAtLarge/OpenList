@@ -130,6 +130,9 @@ func (d *Local) removeThumbCache(fullPath string) {
 }
 
 func (d *Local) supportsThumbnail(name string) bool {
+	if strings.EqualFold(filepath.Ext(name), ".psd") {
+		return false
+	}
 	typeName := utils.GetFileType(name)
 	if typeName == conf.IMAGE || typeName == conf.VIDEO {
 		return true
