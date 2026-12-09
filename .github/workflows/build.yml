@@ -46,7 +46,7 @@ jobs:
 
       - name: Build and verify image
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:psd-source"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
           docker build --platform linux/amd64 \
             --build-arg RUN_FRONTEND_TESTS=true \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -80,7 +80,8 @@ jobs:
         if: env.PUBLISH_IMAGE == 'true'
         run: |
           docker push "$IMAGE"
-          docker pull "$IMAGE"
+          docker image rm "$IMAGE"
+          docker pull "${IMAGE%:latest}"
           revision=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE")
           test "$revision" = "$GITHUB_SHA"
-          echo "Pull the published image with \`docker pull $IMAGE\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Pull the published image with \`docker pull ${IMAGE%:latest}\`." >> "$GITHUB_STEP_SUMMARY"

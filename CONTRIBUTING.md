@@ -51,10 +51,10 @@ Run this from the repository root. The Docker builder compiles the frontend and 
 docker build -t openlist:local .
 ```
 
-**Build and Publish to GHCR** runs on pushes to `main` and pull requests targeting `main`. It builds and verifies one `linux/amd64` image per run. The workflow publishes that image as `psd-source` on pushes to `main` and manual runs on `main`, then verifies that the tag can be pulled. The workflow uses GitHub's built-in `GITHUB_TOKEN`.
+**Build and Publish to GHCR** runs on pushes to `main` and pull requests targeting `main`. It builds and verifies one `linux/amd64` image per run. The workflow publishes that image as `latest` on pushes to `main` and manual runs on `main`, then verifies that the image can be pulled with the default tag. The workflow uses GitHub's built-in `GITHUB_TOKEN`.
 
 ```shell
-docker pull ghcr.io/your-github-owner/openlist:psd-source
+docker pull ghcr.io/your-github-owner/openlist
 ```
 
 First-time packages are private by default. Log in to GHCR to pull a private package, or set the package visibility to public in GitHub to allow anonymous pulls.
