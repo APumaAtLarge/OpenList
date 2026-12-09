@@ -7,6 +7,9 @@ RUN apk add --no-cache bash git
 COPY frontend/ ./
 RUN bash build.sh
 
+FROM frontend-builder AS frontend-test
+RUN corepack pnpm test
+
 FROM alpine:edge AS builder
 LABEL stage=go-builder
 WORKDIR /app/
@@ -14,8 +17,11 @@ RUN apk add --no-cache bash curl jq gcc git go musl-dev
 COPY go.mod go.sum ./
 RUN go mod download
 COPY ./ ./
-COPY --from=frontend-builder /frontend/dist/ /frontend-dist/
-RUN OPENLIST_FRONTEND_DIST=/frontend-dist bash build.sh release docker
+COPY --from=frontend-builder /frontend/dist/ /app/public/dist/
+RUN OPENLIST_FRONTEND_DIST=public/dist bash build.sh release docker static
+
+FROM scratch AS openlist-binary
+COPY --from=builder /app/bin/openlist /openlist
 
 FROM openlistteam/openlist-base-image:${BASE_IMAGE_TAG}
 LABEL MAINTAINER="OpenList"

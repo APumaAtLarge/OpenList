@@ -85,15 +85,16 @@ BuildWeb() {
     echo "Missing frontend build output in $frontend_dist" >&2
     return 1
   fi
-  if [ "$frontend_dist" -ef public/dist ]; then
-    echo "Frontend build output must be separate from public/dist" >&2
-    return 1
-  fi
   local web_version
-  web_version="$(cat "$frontend_dist/VERSION")-$gitCommit"
-  mkdir -p public/dist
-  find public/dist -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf -- {} +
-  cp -a "$frontend_dist/." public/dist/
+  web_version=$(cat "$frontend_dist/VERSION")
+  if [[ "$web_version" != *-"$gitCommit" ]]; then
+    web_version="$web_version-$gitCommit"
+  fi
+  if ! [ "$frontend_dist" -ef public/dist ]; then
+    mkdir -p public/dist
+    find public/dist -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf -- {} +
+    cp -a "$frontend_dist/." public/dist/
+  fi
   printf '%s\n' "$web_version" > public/dist/VERSION
   ldflags="$ldflags -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=$web_version'"
   echo "frontend version: $web_version"
@@ -184,6 +185,11 @@ BuildDev() {
 }
 
 BuildDocker() {
+  if [ "$1" = "static" ]; then
+    CGO_ENABLED=1 CGO_LDFLAGS="-static" go build -o ./bin/"$appName" -ldflags="$(GetMuslStaticLdflags)" -tags=jsoniter .
+    AssertStaticBinary "./bin/$appName"
+    return
+  fi
   go build -o ./bin/"$appName" -ldflags="$ldflags" -tags=jsoniter .
 }
 
@@ -600,7 +606,7 @@ esac
 
 if [ "$buildType" = "dev" ]; then
   if [ "$dockerType" = "docker" ]; then
-    BuildDocker
+    BuildDocker "$otherParam"
   elif [ "$dockerType" = "docker-multiplatform" ]; then
       BuildDockerMultiplatform
   elif [ "$dockerType" = "web" ]; then
@@ -610,7 +616,7 @@ if [ "$buildType" = "dev" ]; then
   fi
 elif [ "$buildType" = "release" -o "$buildType" = "beta" ]; then
   if [ "$dockerType" = "docker" ]; then
-    BuildDocker
+    BuildDocker "$otherParam"
   elif [ "$dockerType" = "docker-multiplatform" ]; then
     BuildDockerMultiplatform
   elif [ "$dockerType" = "linux_musl_arm" ]; then
