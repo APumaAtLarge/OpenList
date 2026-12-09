@@ -1,4 +1,4 @@
-import { Text, useColorModeValue, VStack, Button } from "@hope-ui/solid"
+import { Box, Text, useColorModeValue, VStack, Button } from "@hope-ui/solid"
 import {
   createEffect,
   createMemo,
@@ -18,6 +18,7 @@ import {
   password,
   recordHistory,
   setPassword,
+  listPending,
   /*layout,*/ State,
   me,
 } from "~/store"
@@ -136,7 +137,15 @@ export const Obj = () => {
           <Match
             when={[State.Folder, State.FetchingMore].includes(objStore.state)}
           >
-            <Folder />
+            {/* the previous folder stays visible, dimmed, until the next loads */}
+            <Box
+              w="$full"
+              transition="opacity 0.2s"
+              opacity={listPending() === "stale" ? 0.5 : 1}
+              pointerEvents={listPending() === "stale" ? "none" : "auto"}
+            >
+              <Folder />
+            </Box>
           </Match>
           <Match when={objStore.state === State.File}>
             <File />

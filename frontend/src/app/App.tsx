@@ -20,7 +20,7 @@ import {
 import { Portal } from "solid-js/web"
 import { Error, FullScreenLoading } from "~/components"
 import { useLoading, useRouter, useT } from "~/hooks"
-import { setSettings } from "~/store"
+import { listPending, setSettings } from "~/store"
 import { setArchiveExtensions } from "~/store/archive"
 import { InitStatus, Resp } from "~/types"
 import {
@@ -182,7 +182,7 @@ const App: Component = () => {
           left="0"
           right="0"
           zIndex="$banner"
-          d={isRouting() ? "block" : "none"}
+          d={isRouting() || listPending() ? "block" : "none"}
         >
           <ProgressIndicator />
         </Progress>

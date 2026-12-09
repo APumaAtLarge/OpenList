@@ -31,7 +31,7 @@ import {
   nearlyFull,
 } from "~/utils"
 import { getIconByObj } from "~/utils/icon"
-import { ItemCheckbox, useSelectWithMouse } from "./helper"
+import { ItemCheckbox, usePrefetchOnHover, useSelectWithMouse } from "./helper"
 
 export interface Col {
   name: OrderBy
@@ -51,6 +51,7 @@ export const ListItem = (props: { obj: StoreObj; index: number }) => {
     return null
   }
   const { setPathAs } = usePath()
+  const prefetch = usePrefetchOnHover(() => props.obj)
   const { show } = useContextMenu({ id: 1 })
   const { pushHref, to } = useRouter()
   const { openWithDoubleClick, toggleWithClick, restoreSelectionCache } =
@@ -99,7 +100,9 @@ export const ListItem = (props: { obj: StoreObj; index: number }) => {
         }}
         onMouseEnter={() => {
           setPathAs(props.obj.name, props.obj.is_dir, true)
+          prefetch.onMouseEnter()
         }}
+        onMouseLeave={prefetch.onMouseLeave}
         onContextMenu={(e: MouseEvent) => {
           batch(() => {
             // if (!checkboxOpen()) {

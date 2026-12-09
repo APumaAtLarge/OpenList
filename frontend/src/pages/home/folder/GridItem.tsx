@@ -9,7 +9,12 @@ import { StoreObj } from "~/types"
 import { bus, hoverColor } from "~/utils"
 import { getIconByObj } from "~/utils/icon"
 import { isGalleryImage } from "~/utils/psd"
-import { ItemCheckbox, usePsdThumbnail, useSelectWithMouse } from "./helper"
+import {
+  ItemCheckbox,
+  usePrefetchOnHover,
+  usePsdThumbnail,
+  useSelectWithMouse,
+} from "./helper"
 
 export const GridItem = (props: { obj: StoreObj; index: number }) => {
   const { isHide } = useUtil()
@@ -17,6 +22,7 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
     return null
   }
   const { setPathAs } = usePath()
+  const prefetch = usePrefetchOnHover(() => props.obj)
   const objIcon = (
     <Icon
       color={getMainColor()}
@@ -73,7 +79,9 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
         }}
         onMouseEnter={() => {
           setPathAs(props.obj.name, props.obj.is_dir, true)
+          prefetch.onMouseEnter()
         }}
+        onMouseLeave={prefetch.onMouseLeave}
         onContextMenu={(e: MouseEvent) => {
           batch(() => {
             // if (!checkboxOpen()) {

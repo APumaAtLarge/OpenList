@@ -14,7 +14,8 @@ import {
 } from "~/store"
 import { isMobile } from "~/utils/compatibility"
 import { Obj, StoreObj } from "~/types"
-import { useLink, useRouter } from "~/hooks"
+import { prefetchFolder, useLink, useRouter } from "~/hooks"
+import { pathJoin } from "~/utils"
 import { isPsd } from "~/utils/psd"
 import { cachedPsdThumbnail, loadPsdThumbnail } from "~/utils/psd_thumb"
 
@@ -57,6 +58,25 @@ export const usePsdThumbnail = (obj: () => Obj) => {
     observer.observe(el)
   }
   return { thumb: () => obj().thumb || embedded(), observe }
+}
+
+const prefetchDelayMs = 100
+
+/** Prefetches a folder's listing while the pointer rests on its item. */
+export const usePrefetchOnHover = (obj: () => Obj) => {
+  const { pathname } = useRouter()
+  let timer: number | undefined
+  const cancel = () => window.clearTimeout(timer)
+  onCleanup(cancel)
+  return {
+    onMouseEnter: () => {
+      if (!obj().is_dir) return
+      cancel()
+      const path = pathJoin(pathname(), obj().name)
+      timer = window.setTimeout(() => prefetchFolder(path), prefetchDelayMs)
+    },
+    onMouseLeave: cancel,
+  }
 }
 
 export function useSelectWithMouse() {

@@ -12,7 +12,17 @@ import {
   clearHistory,
   me,
   shouldKeepState,
+  clearDirCache,
+  dirCacheKey,
+  getDirCache,
+  markDirCacheShown,
+  peekDirCache,
+  prefetchFreshMs,
+  sameListing,
+  setDirCache,
+  setListPending,
 } from "~/store"
+import type { FolderData } from "~/store"
 import {
   fsGet,
   fsList,
@@ -30,6 +40,37 @@ let cancelObj: Canceler
 let cancelList: Canceler
 
 const IsDirRecord: Record<string, boolean> = {}
+// bumped on every navigation, so stale responses don't clear the progress bar
+let navSeq = 0
+// folder (and page) whose listing is currently in the store
+let shownPath: string | undefined
+let shownPage: number | undefined
+
+// The previous folder can stay on screen while the next one loads.
+const canKeepView = () =>
+  objStore.state === State.Folder && shownPath !== undefined
+
+const prefetching = new Set<string>()
+const maxPrefetches = 2
+
+/** Loads the first page of a folder into the listing cache ahead of a click. */
+export const prefetchFolder = (path: string) => {
+  const pagination = getPagination()
+  const size = pagination.type === "all" ? undefined : pagination.size
+  const key = dirCacheKey(path, 1, size)
+  const cached = peekDirCache(key)
+  if (cached && Date.now() - cached.at < prefetchFreshMs) return
+  if (prefetching.has(key) || prefetching.size >= maxPrefetches) return
+  prefetching.add(key)
+  fsList(path, password(), 1, size)
+    .then((resp) => {
+      if (resp.code !== 200) return
+      IsDirRecord[path] = true
+      setDirCache(key, resp.data, true)
+    })
+    .catch(() => {})
+    .finally(() => prefetching.delete(key))
+}
 let globalPage = 1
 export const getGlobalPage = () => {
   return globalPage
@@ -105,10 +146,14 @@ export const usePath = () => {
   ) => {
     cancelObj?.()
     cancelList?.()
+    navSeq++
+    setListPending(false)
     retry_pass = rp ?? false
     ObjStore.setErr("")
     if (hasHistory(path, index)) {
       log(`handle [${getHistoryKey(path, index)}] from history`)
+      shownPath = path
+      shownPage = index ?? 1
       return recoverHistory(path, index)
     } else if (IsDirRecord[path]) {
       log(`handle [${getHistoryKey(path, index)}] as folder`)
@@ -121,7 +166,10 @@ export const usePath = () => {
 
   // handle enter obj that don't know if it is dir or file
   const handleObj = async (path: string, index?: number) => {
-    shouldKeepState() || ObjStore.setState(State.FetchingObj)
+    if (!shouldKeepState()) {
+      if (canKeepView()) setListPending("stale")
+      else ObjStore.setState(State.FetchingObj)
+    }
     const resp = await getObj(path)
     handleRespWithoutNotify(
       resp,
@@ -136,6 +184,8 @@ export const usePath = () => {
           ObjStore.setHeader(data.header)
           ObjStore.setRelated(data.related ?? [])
           ObjStore.setRawUrl(data.raw_url)
+          shownPath = undefined
+          setListPending(false)
           shouldKeepState() || ObjStore.setState(State.File)
         }
       },
@@ -158,29 +208,34 @@ export const usePath = () => {
     if (size !== undefined && pagination.type === "all") {
       size = undefined
     }
-    if (!onlyList && !shouldKeepState())
-      ObjStore.setState(append ? State.FetchingMore : State.FetchingObjs)
+    const seq = navSeq
+    // a navigation (or refresh) to a folder, as opposed to paging in place
+    const navigation = !append && !onlyList
+    const key = dirCacheKey(path, index, size)
+    const cached = navigation && !force ? getDirCache(key) : undefined
+    if (cached) {
+      applyFolder(path, cached.data, index, false, false)
+      if (cached.prefetched && Date.now() - cached.at < prefetchFreshMs) {
+        markDirCacheShown(key)
+        return
+      }
+      setListPending("revalidate")
+    } else if (!onlyList && !shouldKeepState()) {
+      if (append) ObjStore.setState(State.FetchingMore)
+      else if (canKeepView()) setListPending("stale")
+      else ObjStore.setState(State.FetchingObjs)
+    }
     const resp = await getObjs({ path, index, size, force })
+    if (navigation && seq === navSeq) setListPending(false)
     handleRespWithoutNotify(
       resp,
       (data) => {
-        setGlobalPage(index ?? 1)
-        if (append) {
-          appendObjs(data.content)
-        } else {
-          ObjStore.setObjs(data.content ?? [])
-          ObjStore.setTotal(data.total)
+        if (navigation) {
+          setDirCache(key, data)
+          markDirCacheShown(key)
+          if (cached && sameListing(cached.data, data)) return
         }
-        if (onlyList) {
-          return
-        }
-        ObjStore.setReadme(data.readme)
-        ObjStore.setHeader(data.header)
-        ObjStore.setWrite(data.write)
-        ObjStore.setWriteContentBypass(data.write_content_bypass)
-        ObjStore.setProvider(data.provider)
-        ObjStore.setDirectUploadTools(data.direct_upload_tools)
-        shouldKeepState() || ObjStore.setState(State.Folder)
+        applyFolder(path, data, index, append, onlyList)
       },
       onlyList
         ? (msg: string, code?: number) => {
@@ -192,7 +247,46 @@ export const usePath = () => {
     )
   }
 
+  const applyFolder = (
+    path: string,
+    data: FolderData,
+    index: number | undefined,
+    append: boolean,
+    onlyList: boolean,
+  ) => {
+    setGlobalPage(index ?? 1)
+    if (append) {
+      appendObjs(data.content)
+    } else {
+      ObjStore.setObjs(data.content ?? [])
+      ObjStore.setTotal(data.total)
+    }
+    if (onlyList) {
+      return
+    }
+    ObjStore.setReadme(data.readme)
+    ObjStore.setHeader(data.header)
+    ObjStore.setWrite(data.write)
+    ObjStore.setWriteContentBypass(data.write_content_bypass)
+    ObjStore.setProvider(data.provider)
+    ObjStore.setDirectUploadTools(data.direct_upload_tools)
+    IsDirRecord[path] = true
+    const page = index ?? 1
+    if (!append && (shownPath !== path || shownPage !== page)) {
+      // the old listing stayed on screen until now
+      window.scrollTo({ top: 0 })
+    }
+    shownPath = path
+    shownPage = page
+    shouldKeepState() || ObjStore.setState(State.Folder)
+  }
+
   const handleErr = (msg: string, code?: number) => {
+    if (code !== -1) {
+      // a cancelled request belongs to a superseded navigation
+      shownPath = undefined
+      setListPending(false)
+    }
     const message = typeof msg === "string" ? msg : "Request failed"
     if (code === 403) {
       ObjStore.setState(State.NeedPassword)
@@ -227,6 +321,7 @@ export const usePath = () => {
       const path = pathname()
       const scroll = window.scrollY
       clearHistory(path, globalPage)
+      clearDirCache(path)
       if (
         pagination.type === "load_more" ||
         pagination.type === "auto_load_more"
