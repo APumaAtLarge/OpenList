@@ -27,6 +27,8 @@ import { asyncPool } from "~/utils/async_pool"
 import { createStore } from "solid-js/store"
 import { UploadFileProps, StatusBadge } from "./types"
 import { File2Upload, traverseFileTree } from "./util"
+import { isPsd } from "~/utils/psd"
+import { embedPsdThumbnail } from "~/utils/psd_thumb"
 import { SelectWrapper } from "~/components"
 import { getUploads } from "./uploads"
 import { SeedFormat, SeedHashAlgorithm, SeedHashMatrix } from "~/types"
@@ -123,7 +125,7 @@ const Upload = () => {
       fileMap.set(upload.path, file)
       setUploadFiles("uploads", (uploads) => [...uploads, upload])
     }
-    for await (const ms of asyncPool(3, files, handleFile)) {
+    for await (const ms of asyncPool(3, files, (file) => handleFile(file))) {
       console.log(ms)
     }
     refresh()
@@ -151,7 +153,7 @@ const Upload = () => {
     setUpload(path, "msg", "")
     setUpload(path, "progress", 0)
     setUpload(path, "speed", 0)
-    handleFile(file)
+    handleFile(file, path)
   }
   const effectiveSeedMatrix = (): SeedHashMatrix => ({
     md5: sidecars().includes("cas")
@@ -180,11 +182,22 @@ const Upload = () => {
       [algorithm]: { ...current[algorithm], [scope]: checked },
     }))
   }
-  const handleFile = async (file: File) => {
-    const path = file.webkitRelativePath ? file.webkitRelativePath : file.name
+  const handleFile = async (
+    file: File,
+    path = file.webkitRelativePath || file.name,
+  ) => {
     setUpload(path, "status", "uploading")
     const uploadPath = pathJoin(pathname(), path)
     try {
+      if (isPsd(file.name)) {
+        // Store a thumbnail inside PSDs that lack one, so listings can show it.
+        file = await embedPsdThumbnail(file).catch((e) => {
+          console.error("PSD thumbnail failed", e)
+          return file
+        })
+        fileMap.set(path, file)
+        setUpload(path, "size", file.size)
+      }
       const err = await effectiveUploader()
         .upload(
           uploadPath,

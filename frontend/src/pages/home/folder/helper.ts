@@ -1,5 +1,5 @@
 import { Checkbox, hope } from "@hope-ui/solid"
-import { createEffect, onCleanup } from "solid-js"
+import { createEffect, createSignal, onCleanup } from "solid-js"
 import { useContextMenu } from "solid-contextmenu"
 import SelectionArea from "@viselect/vanilla"
 import {
@@ -13,9 +13,51 @@ import {
   selectIndex,
 } from "~/store"
 import { isMobile } from "~/utils/compatibility"
-import { StoreObj } from "~/types"
+import { Obj, StoreObj } from "~/types"
+import { useLink, useRouter } from "~/hooks"
+import { isPsd } from "~/utils/psd"
+import { cachedPsdThumbnail, loadPsdThumbnail } from "~/utils/psd_thumb"
 
 let selectedCache: StoreObj[] | null = null
+
+export const psdThumbnailKey = (dir: string, obj: Obj) =>
+  `${dir}\n${obj.name}\n${obj.size}\n${obj.modified}`
+
+/**
+ * Thumbnail URL for an object: the driver's `thumb`, or for a PSD the JPEG
+ * embedded in the file, read once the element bound with `observe` is visible.
+ */
+export const usePsdThumbnail = (obj: () => Obj) => {
+  const { pathname } = useRouter()
+  const { rawLink, forceProxyLink } = useLink()
+  const needsEmbedded = () => !obj().thumb && !obj().is_dir && isPsd(obj().name)
+  const key = () => psdThumbnailKey(pathname(), obj())
+  const [embedded, setEmbedded] = createSignal(
+    needsEmbedded() ? cachedPsdThumbnail(key()) : undefined,
+  )
+  let observer: IntersectionObserver | undefined
+  onCleanup(() => observer?.disconnect())
+  const observe = (el: Element) => {
+    if (!needsEmbedded() || embedded()) return
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer?.disconnect()
+        const target = obj()
+        loadPsdThumbnail(
+          key(),
+          [rawLink(target), forceProxyLink(target)].filter(
+            (url): url is string => !!url,
+          ),
+          target.size,
+        ).then((url) => url && setEmbedded(url))
+      },
+      { rootMargin: "200px" },
+    )
+    observer.observe(el)
+  }
+  return { thumb: () => obj().thumb || embedded(), observe }
+}
 
 export function useSelectWithMouse() {
   const isMouseSupported = () => !isMobile && checkboxOpen()

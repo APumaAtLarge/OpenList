@@ -9,7 +9,7 @@ import { StoreObj } from "~/types"
 import { bus, hoverColor } from "~/utils"
 import { getIconByObj } from "~/utils/icon"
 import { isGalleryImage } from "~/utils/psd"
-import { ItemCheckbox, useSelectWithMouse } from "./helper"
+import { ItemCheckbox, usePsdThumbnail, useSelectWithMouse } from "./helper"
 
 export const GridItem = (props: { obj: StoreObj; index: number }) => {
   const { isHide } = useUtil()
@@ -26,6 +26,7 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
   )
   const { show } = useContextMenu({ id: 1 })
   const { pushHref, to } = useRouter()
+  const { thumb, observe } = usePsdThumbnail(() => props.obj)
   const { openWithDoubleClick, toggleWithClick, restoreSelectionCache } =
     useSelectWithMouse()
   return (
@@ -84,6 +85,7 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
         }}
       >
         <Center
+          ref={observe}
           class="item-thumbnail"
           h={`${parseInt(local["grid_item_size"])}px`}
           w="$full"
@@ -116,7 +118,7 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
               }}
             />
           </Show>
-          <Show when={props.obj.thumb} fallback={objIcon}>
+          <Show when={thumb()} fallback={objIcon}>
             <ImageWithError
               maxH="$full"
               maxW="$full"
@@ -124,7 +126,7 @@ export const GridItem = (props: { obj: StoreObj; index: number }) => {
               shadow="$md"
               fallback={<CenterLoading size="lg" />}
               fallbackErr={objIcon}
-              src={props.obj.thumb}
+              src={thumb()}
               loading="lazy"
             />
           </Show>

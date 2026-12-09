@@ -10,7 +10,7 @@ import {
 import { layout } from "~/store"
 import { ContextMenu } from "./context-menu"
 import { Pager } from "./Pager"
-import { useLink, useT } from "~/hooks"
+import { useLink, useRouter, useT } from "~/hooks"
 import { objStore, local } from "~/store"
 import { bus } from "~/utils"
 import {
@@ -20,6 +20,7 @@ import {
   psdErrorKey,
   psdPlaceholder,
 } from "~/utils/psd"
+import { cachedPsdThumbnail } from "~/utils/psd_thumb"
 import lightGallery from "lightgallery"
 import lgThumbnail from "lightgallery/plugins/thumbnail"
 import lgZoom from "lightgallery/plugins/zoom"
@@ -30,6 +31,7 @@ import "lightgallery/css/lightgallery-bundle.css"
 import { LightGallery } from "lightgallery/lightgallery"
 import type { AfterSlideDetail } from "lightgallery/lg-events"
 import { Search } from "./Search"
+import { psdThumbnailKey } from "./helper"
 
 const ListLayout = lazy(() => import("./List"))
 const GridLayout = lazy(() => import("./Grid"))
@@ -48,6 +50,7 @@ function galleryCaption(name: string, message?: string) {
 const Folder = () => {
   const t = useT()
   const { rawLink, forceProxyLink } = useLink()
+  const { pathname } = useRouter()
   const images = createMemo(() => objStore.objs.filter(isGalleryImage))
 
   let dynamicGallery: LightGallery | undefined
@@ -57,7 +60,12 @@ const Folder = () => {
     const items = images().map((obj) => {
       const psd = isPsd(obj.name)
       const original = rawLink(obj, true)
-      const thumb = obj.thumb || (psd ? psdPlaceholder : original)
+      const thumb =
+        obj.thumb ||
+        (psd
+          ? cachedPsdThumbnail(psdThumbnailKey(pathname(), obj)) ||
+            psdPlaceholder
+          : original)
       const src = psd ? thumb : original
       const caption = galleryCaption(obj.name)
       return { obj, psd, original, src, thumb, caption }

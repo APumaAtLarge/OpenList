@@ -9,7 +9,7 @@ import { StoreObj } from "~/types"
 import { bus } from "~/utils"
 import { getIconByObj } from "~/utils/icon"
 import { isGalleryImage, isPsd } from "~/utils/psd"
-import { ItemCheckbox, useSelectWithMouse } from "./helper"
+import { ItemCheckbox, usePsdThumbnail, useSelectWithMouse } from "./helper"
 
 export const ImageItem = (props: { obj: StoreObj; index: number }) => {
   const { isHide } = useUtil()
@@ -25,7 +25,8 @@ export const ImageItem = (props: { obj: StoreObj; index: number }) => {
   const { openWithDoubleClick, toggleWithClick, restoreSelectionCache } =
     useSelectWithMouse()
   const psd = () => isPsd(props.obj.name)
-  const src = () => (psd() ? props.obj.thumb : rawLink(props.obj))
+  const psdThumb = usePsdThumbnail(() => props.obj)
+  const src = () => (psd() ? psdThumb.thumb() : rawLink(props.obj))
   const fallback = () =>
     psd() ? (
       <VStack h="150px" w="$full" justifyContent="center" gap="$2">
@@ -77,6 +78,7 @@ export const ImageItem = (props: { obj: StoreObj; index: number }) => {
         }}
       >
         <Center
+          ref={psdThumb.observe}
           w="$full"
           pos="relative"
           on:dblclick={() => {
