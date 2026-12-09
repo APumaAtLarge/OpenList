@@ -2,10 +2,7 @@ set -e
 appName="openlist"
 builtAt="$(date +'%F %T %z')"
 gitAuthor="The OpenList Projects Contributors <noreply@oplist.org>"
-gitCommit=$(git log --pretty=format:"%h" -1)
-
-# Set frontend repository, default to OpenListTeam/OpenList-Frontend
-frontendRepo="${FRONTEND_REPO:-OpenListTeam/OpenList-Frontend}"
+gitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 
 githubAuthArgs=""
 if [ -n "$GITHUB_TOKEN" ]; then
@@ -14,19 +11,13 @@ fi
 
 if [ "$1" = "dev" ]; then
   version="dev"
-  webVersion="rolling"
 elif [ "$1" = "beta" ]; then
   version="beta"
-  webVersion="rolling"
 else
-  git tag -d beta || true
-  # Always true if there's no tag
-  version=$(git describe --abbrev=0 --tags 2>/dev/null || echo "v0.0.0")
-  webVersion=$(eval "curl -fsSL --max-time 2 $githubAuthArgs \"https://api.github.com/repos/$frontendRepo/releases/latest\"" | grep "tag_name" | head -n 1 | awk -F ":" '{print $2}' | sed 's/\"//g;s/,//g;s/ //g')
+  version=$(git describe --abbrev=0 --tags --exclude beta 2>/dev/null || echo "v0.0.0")
 fi
 
 echo "backend version: $version"
-echo "frontend version: $webVersion"
 
 ldflags="\
 -w -s \
@@ -34,7 +25,6 @@ ldflags="\
 -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitAuthor=$gitAuthor' \
 -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.GitCommit=$gitCommit' \
 -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.Version=$version' \
--X 'github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=$webVersion' \
 "
 
 # Keep sqlite driver tag selection centralized to avoid target drift.
@@ -85,51 +75,28 @@ AssertStaticBinary() {
   return 0
 }
 
-# Select the standard (non-lite) frontend dist tarball from a release asset list.
-# Released frontend versions still publish both `openlist-frontend-dist-<ver>.tar.gz`
-# and `openlist-frontend-dist-lite-<ver>.tar.gz`, so match the standard name exactly
-# instead of relying on the lite artifact being absent. Exactly one match is required:
-# a silent mismatch would hand a multi-line or empty string to curl.
-ResolveFrontendDistURL() {
-  local assets="$1"
-  local releaseName="$2"
-  local url
-  local count
-
-  url=$(printf '%s\n' "$assets" | grep -E "openlist-frontend-dist-v[0-9][^/]*\.tar\.gz$" || true)
-  count=$(printf '%s\n' "$url" | grep -c . || true)
-  if [ "$count" -ne 1 ]; then
-    echo "Error: expected exactly 1 standard frontend dist tarball in $releaseName, got $count" >&2
-    if [ "$count" -gt 0 ]; then
-      printf '%s\n' "$url" >&2
-    fi
+BuildWeb() {
+  # Docker supplies the output of its frontend builder stage.
+  local frontend_dist="${OPENLIST_FRONTEND_DIST:-frontend/dist}"
+  if [ -z "${OPENLIST_FRONTEND_DIST:-}" ]; then
+    bash frontend/build.sh
+  fi
+  if [ ! -s "$frontend_dist/index.html" ] || [ ! -s "$frontend_dist/VERSION" ]; then
+    echo "Missing frontend build output in $frontend_dist" >&2
     return 1
   fi
-
-  printf '%s\n' "$url"
-}
-
-FetchWebRolling() {
-  pre_release_json=$(eval "curl -fsSL --max-time 2 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/tags/edge\"")
-  pre_release_assets=$(echo "$pre_release_json" | jq -r '.assets[].browser_download_url')
-
-  pre_release_tar_url=$(ResolveFrontendDistURL "$pre_release_assets" "edge")
-
-  curl -fsSL "$pre_release_tar_url" -o dist.tar.gz
-  rm -rf public/dist && mkdir -p public/dist
-  tar -zxvf dist.tar.gz -C public/dist
-  rm -rf dist.tar.gz
-}
-
-FetchWebRelease() {
-  release_json=$(eval "curl -fsSL --max-time 2 $githubAuthArgs -H \"Accept: application/vnd.github.v3+json\" \"https://api.github.com/repos/$frontendRepo/releases/latest\"")
-  release_assets=$(echo "$release_json" | jq -r '.assets[].browser_download_url')
-  release_tar_url=$(ResolveFrontendDistURL "$release_assets" "${webVersion:-latest}")
-  
-  curl -fsSL "$release_tar_url" -o dist.tar.gz
-  rm -rf public/dist && mkdir -p public/dist
-  tar -zxvf dist.tar.gz -C public/dist
-  rm -rf dist.tar.gz
+  if [ "$frontend_dist" -ef public/dist ]; then
+    echo "Frontend build output must be separate from public/dist" >&2
+    return 1
+  fi
+  local web_version
+  web_version="$(cat "$frontend_dist/VERSION")-$gitCommit"
+  mkdir -p public/dist
+  find public/dist -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf -- {} +
+  cp -a "$frontend_dist/." public/dist/
+  printf '%s\n' "$web_version" > public/dist/VERSION
+  ldflags="$ldflags -X 'github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=$web_version'"
+  echo "frontend version: $web_version"
 }
 
 BuildWinArm64() {
@@ -627,8 +594,11 @@ for arg in "$@"; do
   esac
 done
 
+case "$buildType" in
+  dev|beta|release) BuildWeb ;;
+esac
+
 if [ "$buildType" = "dev" ]; then
-  FetchWebRolling
   if [ "$dockerType" = "docker" ]; then
     BuildDocker
   elif [ "$dockerType" = "docker-multiplatform" ]; then
@@ -639,11 +609,6 @@ if [ "$buildType" = "dev" ]; then
     BuildDev
   fi
 elif [ "$buildType" = "release" -o "$buildType" = "beta" ]; then
-  if [ "$buildType" = "beta" ]; then
-    FetchWebRolling
-  else
-    FetchWebRelease
-  fi
   if [ "$dockerType" = "docker" ]; then
     BuildDocker
   elif [ "$dockerType" = "docker-multiplatform" ]; then

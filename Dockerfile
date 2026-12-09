@@ -1,6 +1,12 @@
 ### Default image is base. You can add other support by modifying BASE_IMAGE_TAG. The following parameters are supported: base (default), aria2, ffmpeg, aio
 ARG BASE_IMAGE_TAG=base@sha256:c34895db036a4bb64ea329330b38ab80a419d9416857bc09cbc955cfb249dca8
 
+FROM --platform=$BUILDPLATFORM node:24.22.2-alpine AS frontend-builder
+WORKDIR /frontend/
+RUN apk add --no-cache bash git
+COPY frontend/ ./
+RUN bash build.sh
+
 FROM alpine:edge AS builder
 LABEL stage=go-builder
 WORKDIR /app/
@@ -8,7 +14,8 @@ RUN apk add --no-cache bash curl jq gcc git go musl-dev
 COPY go.mod go.sum ./
 RUN go mod download
 COPY ./ ./
-RUN bash build.sh release docker
+COPY --from=frontend-builder /frontend/dist/ /frontend-dist/
+RUN OPENLIST_FRONTEND_DIST=/frontend-dist bash build.sh release docker
 
 FROM openlistteam/openlist-base-image:${BASE_IMAGE_TAG}
 LABEL MAINTAINER="OpenList"

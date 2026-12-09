@@ -23,6 +23,7 @@ output/
 /bin/*
 *.json
 !renovate.json
+!/frontend/**/*.json
 /build
 /data/
 /tmp/

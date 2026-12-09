@@ -51,11 +51,20 @@ jobs:
         with:
           go-version: "1.27.4"
 
-      - name: Setup web
-        run: bash build.sh dev web
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FRONTEND_REPO: ${{ vars.FRONTEND_REPO }}
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.22.2'
+
+      - name: Build frontend
+        id: web
+        run: |
+          bash build.sh dev web
+          echo "version=$(cat public/dist/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Frontend unit tests
+        if: matrix.target == 'linux-amd64-musl'
+        run: corepack pnpm --dir frontend test
 
       - name: Build
         uses: OpenListTeam/cgo-actions@d760a8ec1a6be1f8ec181229e11cb2671797f9e0 # v1.3.0
@@ -71,7 +80,7 @@ jobs:
             github.com/OpenListTeam/OpenList/v4/internal/conf.GitAuthor=The OpenList Projects Contributors <noreply@oplist.org>
             github.com/OpenListTeam/OpenList/v4/internal/conf.GitCommit=$git_commit
             github.com/OpenListTeam/OpenList/v4/internal/conf.Version=$tag
-            github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=rolling
+            github.com/OpenListTeam/OpenList/v4/internal/conf.WebVersion=${{ steps.web.outputs.version }}
           output: openlist$ext
 
       - name: Verify musl binary is static

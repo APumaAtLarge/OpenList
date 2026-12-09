@@ -1,0 +1,15 @@
+.agents
+.aws
+.codex
+bin
+build
+data
+dist
+imgs
+log
+output
+tmp
+frontend/node_modules
+frontend/dist
+public/dist/*
+!public/dist/README.md

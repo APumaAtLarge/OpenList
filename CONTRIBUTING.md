@@ -9,15 +9,14 @@ Prerequisites:
 - [git](https://git-scm.com)
 - [Go](https://golang.org/doc/install) version declared in [`go.mod`](./go.mod)
 - [gcc](https://gcc.gnu.org/)
-- [nodejs](https://nodejs.org/)
+- [Node.js 24](https://nodejs.org/) with Corepack
 
 ## Cloning a fork
 
-Fork and clone `OpenList` and `OpenList-Frontend` anywhere:
+Fork and clone `OpenList`. The frontend sources are in `frontend/`.
 
 ```shell
 git clone https://github.com/<your-username>/OpenList.git
-git clone --recurse-submodules https://github.com/<your-username>/OpenList-Frontend.git
 ```
 
 ## Creating a branch
@@ -33,13 +32,23 @@ git checkout -b <branch-name>
 ### backend
 
 ```shell
+bash build.sh dev web
 go run main.go
 ```
 
 ### frontend
 
 ```shell
-pnpm dev
+corepack pnpm --dir frontend install --frozen-lockfile
+corepack pnpm --dir frontend dev
+```
+
+### Docker
+
+Run this from the repository root. The Docker builder compiles the frontend and embeds it into the Go binary.
+
+```shell
+docker build -t openlist:local .
 ```
 
 ## Add a new driver
