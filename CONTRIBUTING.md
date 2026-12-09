@@ -51,7 +51,7 @@ Run this from the repository root. The Docker builder compiles the frontend and 
 docker build -t openlist:local .
 ```
 
-To publish through GitHub Actions, run **Publish to GHCR** from the repository's **Actions** tab. The workflow must be available on the default branch. It publishes the `psd-source` tag under the repository's GHCR namespace and verifies that the tag can be pulled. The workflow uses GitHub's built-in `GITHUB_TOKEN`.
+Pushes to `main` automatically run **Test Build** and **Publish to GHCR**. You can also run either workflow from the repository's **Actions** tab. The publishing workflow uses GitHub's built-in `GITHUB_TOKEN` and verifies that the published `psd-source` tag can be pulled.
 
 ```shell
 docker pull ghcr.io/your-github-owner/openlist:psd-source
